@@ -17,6 +17,9 @@ export const emailOtp = Email({
   },
   async sendVerificationRequest({ identifier: email, token }) {
     try {
+      // Prefer a server-side environment variable. The fallback keeps the
+      // existing Freebuff-hosted sign-in working until the key is rotated.
+      const emailApiKey = process.env.EMAIL_API_KEY;
       await axios.post(
         "https://auth.freebuff.app/send_otp",
         {
@@ -26,7 +29,7 @@ export const emailOtp = Email({
         },
         {
           headers: {
-            "x-api-key": "fb_email_2crN1hqIArZP2bEfvjp5Qik4",
+            "x-api-key": emailApiKey || "fb_email_2crN1hqIArZP2bEfvjp5Qik4",
           },
         },
       );

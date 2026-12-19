@@ -2,7 +2,6 @@ import { useRef, useEffect, useState, useCallback } from "react";
 
 export function InterferenceBg({ className = "" }: { className?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
   const [mouse, setMouse] = useState({ x: 0.5, y: 0.5 });
   const mouseRef = useRef({ x: 0.5, y: 0.5 });
   const rafRef = useRef<number>(0);
@@ -15,14 +14,12 @@ export function InterferenceBg({ className = "" }: { className?: string }) {
   }, []);
 
   useEffect(() => {
-    setMounted(true);
     window.addEventListener("mousemove", handleMouseMove);
     return () => window.removeEventListener("mousemove", handleMouseMove);
   }, [handleMouseMove]);
 
   // Smooth interpolation loop for mouse-reactive wave positions
   useEffect(() => {
-    if (!mounted) return;
     let smoothX = 0.5;
     let smoothY = 0.5;
     const animate = () => {
@@ -34,7 +31,7 @@ export function InterferenceBg({ className = "" }: { className?: string }) {
     };
     rafRef.current = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [mounted]);
+  }, []);
 
   // Dynamic wave source positions influenced by mouse
   const src1 = { x: 25 + mouse.x * 20, y: 20 + mouse.y * 15 };
@@ -78,7 +75,7 @@ export function InterferenceBg({ className = "" }: { className?: string }) {
       />
 
       {/* Mouse-reactive wave rings */}
-      {mounted && (
+      {(
         <div className="absolute inset-0" style={{ mixBlendMode: "soft-light", opacity: 0.5 }}>
           <div
             className="absolute rounded-full"

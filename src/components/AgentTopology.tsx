@@ -17,11 +17,6 @@ const fadeUp = {
   }),
 };
 
-const pulse = {
-  animate: { scale: [1, 1.05, 1], opacity: [0.5, 1, 0.5] },
-  transition: { duration: 2, repeat: Infinity, ease: "easeInOut" },
-};
-
 interface NodeProps {
   icon: typeof Cpu;
   label: string;

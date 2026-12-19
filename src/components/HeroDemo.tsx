@@ -10,10 +10,15 @@ interface Vuln {
   line: number;
   category: "SECURITY" | "LOGIC" | "STYLE";
   code: string;
+  highlight: (line: string, index: number) => boolean;
   description: string;
   agents: { name: string; tier: string; verdict: string; icon: typeof Cpu }[];
 }
 
+/**
+ * Static, illustrative examples for the landing page. These are NOT live AI
+ * results and are labelled as such in the UI.
+ */
 const VULNS: Vuln[] = [
   {
     id: "sql",
@@ -22,27 +27,39 @@ const VULNS: Vuln[] = [
     file: "src/api/users.ts",
     line: 42,
     category: "SECURITY",
-    code: `const query = \`\n  SELECT * FROM users\n  WHERE id = '\${userId}'\n\`;`,
-    description: "Unvalidated user input passed directly to SQL query string without parameterization.",
+    code: `const query = \`
+  SELECT * FROM users
+  WHERE id = '\${userId}'
+\`;`,
+    highlight: (line) => line.includes("SELECT") || line.includes("${"),
+    description:
+      "Illustrative example: unvalidated user input is concatenated into a SQL string instead of using a parameterized query.",
     agents: [
-      { name: "Code_Analyzer", tier: "Fast", verdict: "Syntax OK, unparameterized query detected", icon: Cpu },
-      { name: "Logic_Reasoner", tier: "Advanced", verdict: "Input flows unsanitized into DB layer — high injection risk", icon: Zap },
-      { name: "Security_Auditor", tier: "Domain", verdict: "CRITICAL — OWASP A03:2021 (Injection). Use parameterized queries.", icon: Shield },
+      { name: "Security_Auditor", tier: "Security", verdict: "Unparameterized query built from request input. Use a parameterized query.", icon: Shield },
+      { name: "Logic_Reasoner", tier: "Correctness", verdict: "Input flows into the database layer without validation.", icon: Zap },
+      { name: "Performance_Reviewer", tier: "Performance", verdict: "No performance issue specific to this line.", icon: Cpu },
     ],
   },
   {
     id: "reentrancy",
     label: "Reentrancy Bug",
     severity: "HIGH",
-    file: "src/contracts/withdraw.ts",
+    file: "src/contracts/withdraw.sol",
     line: 87,
     category: "LOGIC",
-    code: `function withdraw(amount) {\n  const balance = balances[msg.sender];\n  // external call before state update!\n  payable(msg.sender).call{value: amount}("");\n  balances[msg.sender] -= amount;\n}`,
-    description: "External call before state update allows recursive re-entry draining funds.",
+    code: `function withdraw(amount) {
+  const balance = balances[msg.sender];
+  // external call before state update!
+  payable(msg.sender).call{value: amount}("");
+  balances[msg.sender] -= amount;
+}`,
+    highlight: (line) => line.includes("call{value") || line.includes("external call"),
+    description:
+      "Illustrative example: an external call happens before the balance is updated, which allows re-entry.",
     agents: [
-      { name: "Code_Analyzer", tier: "Fast", verdict: "External call found before balance decrement", icon: Cpu },
-      { name: "Logic_Reasoner", tier: "Advanced", verdict: "HIGH — classic reentrancy pattern. Update state before external call.", icon: Zap },
-      { name: "Security_Auditor", tier: "Domain", verdict: "Checks-effects-interactions violated. Apply reentrancy guard.", icon: Shield },
+      { name: "Logic_Reasoner", tier: "Correctness", verdict: "State is updated after the external call. Update balances before transferring value.", icon: Zap },
+      { name: "Security_Auditor", tier: "Security", verdict: "Checks-effects-interactions pattern is violated. Add a reentrancy guard.", icon: Shield },
+      { name: "Performance_Reviewer", tier: "Performance", verdict: "No performance concern in this snippet.", icon: Cpu },
     ],
   },
   {
@@ -52,12 +69,16 @@ const VULNS: Vuln[] = [
     file: "src/utils/format.ts",
     line: 12,
     category: "STYLE",
-    code: `const cachedResult = await fetch(url);\nconst data = await parseJson(cachedResult);\nreturn data.filter(item => item.active);`,
-    description: "Variable 'cachedResult' is assigned but never referenced after parseJson.",
+    code: `const cachedResult = await fetch(url);
+const data = await response.json();
+return data.filter((item) => item.active);`,
+    highlight: (line) => line.includes("cachedResult"),
+    description:
+      "Variable 'cachedResult' is assigned the fetch response but is never read. The next line calls response.json() directly, so the variable can be removed or used.",
     agents: [
-      { name: "Code_Analyzer", tier: "Fast", verdict: "Unused variable 'cachedResult' — remove or prefix with _", icon: Cpu },
-      { name: "Logic_Reasoner", tier: "Advanced", verdict: "No behavioral impact. Dead code cleanup recommended.", icon: Zap },
-      { name: "Security_Auditor", tier: "Domain", verdict: "LOW — no security risk. Style/code hygiene issue.", icon: Shield },
+      { name: "Logic_Reasoner", tier: "Correctness", verdict: "No behavioral change. The assignment is dead code.", icon: Zap },
+      { name: "Performance_Reviewer", tier: "Performance", verdict: "No measurable impact. Remove the dead assignment for clarity.", icon: Cpu },
+      { name: "Security_Auditor", tier: "Security", verdict: "No security risk. This is a code hygiene issue.", icon: Shield },
     ],
   },
 ];
@@ -73,141 +94,123 @@ export function HeroDemo() {
   const vuln = VULNS[active];
 
   const severityColors: Record<string, string> = {
-    CRITICAL: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20",
-    HIGH: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20",
-    MEDIUM: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+    CRITICAL: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/25",
+    HIGH: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/25",
+    MEDIUM: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
   };
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 30 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.4, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className="relative"
     >
-      {/* Window chrome */}
-      <div className="rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xl shadow-foreground/[0.04]">
-        {/* Title bar */}
-        <div className="flex items-center gap-2 border-b border-border/50 px-5 py-3 bg-muted/20">
-          <div className="flex gap-1.5">
-            <div className="size-2.5 rounded-full bg-muted" />
-            <div className="size-2.5 rounded-full bg-muted" />
-            <div className="size-2.5 rounded-full bg-muted" />
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <div className="flex gap-1.5">
+              <div className="size-2.5 rounded-full bg-muted-foreground/25" />
+              <div className="size-2.5 rounded-full bg-muted-foreground/25" />
+              <div className="size-2.5 rounded-full bg-muted-foreground/25" />
+            </div>
+            <span className="ml-2 text-[11px] font-medium text-muted-foreground">
+              Illustrative example — not generated by a live review
+            </span>
           </div>
-          <span className="ml-2 text-xs font-mono text-muted-foreground/60">Live Demo</span>
         </div>
 
-        {/* Toggle bar */}
-        <div className="flex gap-1.5 px-5 py-3 border-b border-border/50 bg-muted/10">
-          {VULNS.map((v, i) => (
+        <div className="flex gap-1.5 border-b border-border bg-muted/10 px-4 py-2.5" role="tablist" aria-label="Illustrative examples">
+          {VULNS.map((item, index) => (
             <button
-              key={v.id}
-              onClick={() => setActive(i)}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-                active === i
-                  ? "bg-foreground text-background shadow-sm"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active === index}
+              onClick={() => setActive(index)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                active === index
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
-              {v.label}
+              {item.label}
             </button>
           ))}
         </div>
 
-        <div className="grid lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-border/50">
-          {/* Code panel */}
-          <div className="p-5">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono text-muted-foreground">
+        <div className="grid divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          <div className="p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="truncate font-mono text-xs text-muted-foreground">
                 {vuln.file}:{vuln.line}
               </span>
-              <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${severityColors[vuln.severity]}`}>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${severityColors[vuln.severity]}`}
+              >
                 <SeverityIcon severity={vuln.severity} />
                 {vuln.severity}
               </span>
             </div>
-            <pre className="rounded-xl bg-muted/30 border border-border/30 p-4 text-[13px] leading-6 font-mono overflow-x-auto">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-[12.5px] leading-6">
               <code>
-                {vuln.code.split("\n").map((line, i) => (
-                  <div key={i} className="flex">
-                    <span className="select-none text-muted-foreground/30 w-6 text-right mr-4">
-                      {vuln.line + i}
+                {vuln.code.split("\n").map((line, index) => (
+                  <div key={index} className="flex">
+                    <span className="mr-4 w-6 select-none text-right text-muted-foreground/40">
+                      {vuln.line + index}
                     </span>
-                    <span className={
-                      line.includes("call{value") || line.includes("SELECT") || line.includes("${")
-                        ? "text-red-500 dark:text-red-400"
-                        : line.includes("cachedResult") && i === 0
-                          ? "text-amber-500 dark:text-amber-400"
-                          : ""
-                    }>
+                    <span className={vuln.highlight(line, index) ? "text-red-600 dark:text-red-400" : ""}>
                       {line}
                     </span>
                   </div>
                 ))}
               </code>
             </pre>
-            <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
-              {vuln.description}
-            </p>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{vuln.description}</p>
           </div>
 
-          {/* Agent responses panel */}
-          <div className="p-5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-4">
-              Sub-Agent Responses
+          <div className="p-4 sm:p-5">
+            <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Illustrative agent notes
             </p>
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <AnimatePresence mode="wait">
-                {vuln.agents.map((agent, i) => (
+                {vuln.agents.map((agent, index) => (
                   <motion.div
                     key={`${vuln.id}-${agent.name}`}
-                    initial={{ opacity: 0, x: 10 }}
+                    initial={{ opacity: 0, x: 8 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -10 }}
-                    transition={{ delay: i * 0.12, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                    className="rounded-xl border border-border/50 bg-muted/20 p-4"
+                    exit={{ opacity: 0, x: -8 }}
+                    transition={{ delay: index * 0.06, duration: 0.2 }}
+                    className="rounded-lg border border-border bg-muted/20 p-3"
                   >
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className={`flex size-6 items-center justify-center rounded-md ${
-                        i === 0 ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400" :
-                        i === 1 ? "bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400" :
-                        "bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400"
-                      }`}>
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <div className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
                         <agent.icon className="size-3" />
                       </div>
                       <span className="text-xs font-semibold">{agent.name}</span>
-                      <span className="text-[10px] text-muted-foreground/60">{agent.tier}</span>
+                      <span className="text-[10px] text-muted-foreground">{agent.tier}</span>
                     </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed pl-8">
-                      {agent.verdict}
-                    </p>
+                    <p className="pl-8 text-xs leading-relaxed text-muted-foreground">{agent.verdict}</p>
                   </motion.div>
                 ))}
               </AnimatePresence>
             </div>
 
-            {/* Simulated JSON output snippet */}
-            <motion.div
-              key={`json-${vuln.id}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.4 }}
-              className="mt-4 rounded-xl bg-muted/30 border border-border/30 p-4"
-            >
-              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50 mb-2">
-                Output
+            <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Illustrative output shape
               </p>
-              <pre className="text-[11px] leading-5 font-mono text-muted-foreground overflow-x-auto">
+              <pre className="overflow-x-auto font-mono text-[11px] leading-5 text-muted-foreground">
 {`{
   "severity": "${vuln.severity}",
   "category": "${vuln.category}",
-  "status": "${
-    vuln.severity === "CRITICAL" ? "CRITICAL_BLOCKER" :
-    vuln.severity === "HIGH" ? "CHANGES_REQUESTED" : "APPROVED"
-  }"
+  "filePath": "${vuln.file}",
+  "lineNumber": ${vuln.line},
+  "evidence": { "verified": true }
 }`}
               </pre>
-            </motion.div>
+            </div>
           </div>
         </div>
       </div>

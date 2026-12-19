@@ -1,0 +1,121 @@
+{
+  "generatedAt": "2026-12-19T21:17:33.577Z",
+  "method": "Deterministic hashed lexical embeddings (256 dims) over markdown chunks; not Gemini embeddings.",
+  "chunking": {
+    "maxChars": 900,
+    "overlap": 120
+  },
+  "summary": {
+    "caseCount": 15,
+    "hitAt1": 0.8666666666666667,
+    "hitAt3": 0.9333333333333333,
+    "mrr": 0.9133333333333333,
+    "results": [
+      {
+        "id": "q1-agents",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q2-file-limit",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q3-partial-verdict",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q4-rate-limit",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q5-too-many-files",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q6-agent-runs",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q7-evidence-check",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q8-untrusted",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q9-retries",
+        "rank": 2,
+        "reciprocalRank": 0.5,
+        "hitAt1": false,
+        "hitAt3": true
+      },
+      {
+        "id": "q10-vector-index",
+        "rank": 5,
+        "reciprocalRank": 0.2,
+        "hitAt1": false,
+        "hitAt3": false
+      },
+      {
+        "id": "q11-indexed-files",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q12-chunk-size",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q13-threshold",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q14-decline",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      },
+      {
+        "id": "q15-eval-metric",
+        "rank": 1,
+        "reciprocalRank": 1,
+        "hitAt1": true,
+        "hitAt3": true
+      }
+    ]
+  }
+}
