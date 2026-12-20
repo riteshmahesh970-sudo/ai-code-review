@@ -8,6 +8,7 @@ import { ConvexReactClient } from "convex/react";
 import React, { StrictMode, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { readConvexUrl } from "@/lib/config";
 import "./index.css";
 
 // Lazy load route components for better code splitting
@@ -81,7 +82,8 @@ class RootErrorBoundary extends React.Component<
   }
 }
 
-const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
+const convexUrl = readConvexUrl();
+const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
 
 
 
@@ -109,38 +111,40 @@ function RouteSyncer() {
 }
 
 
+const app = (
+  <RootErrorBoundary>
+    <ToolbarErrorBoundary>
+      <VlyToolbar />
+    </ToolbarErrorBoundary>
+    <ThemeProvider>
+      <BrowserRouter>
+        <RouteSyncer />
+        <Suspense fallback={<RouteLoading />}>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route
+              path="/auth"
+              element={<AuthPage redirectAfterAuth="/dashboard" />}
+            />
+            <Route
+              path="/dashboard"
+              element={
+                <RequireAuth>
+                  <Dashboard />
+                </RequireAuth>
+              }
+            />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+      <Toaster />
+    </ThemeProvider>
+  </RootErrorBoundary>
+);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RootErrorBoundary>
-      <ToolbarErrorBoundary>
-        <VlyToolbar />
-      </ToolbarErrorBoundary>
-      <ConvexAuthProvider client={convex}>
-        <ThemeProvider>
-        <BrowserRouter>
-          <RouteSyncer />
-          <Suspense fallback={<RouteLoading />}>
-            <Routes>
-              <Route path="/" element={<Landing />} />
-              <Route
-                path="/auth"
-                element={<AuthPage redirectAfterAuth="/dashboard" />}
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <RequireAuth>
-                    <Dashboard />
-                  </RequireAuth>
-                }
-              />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-        <Toaster />
-        </ThemeProvider>
-      </ConvexAuthProvider>
-    </RootErrorBoundary>
+    {convex ? <ConvexAuthProvider client={convex}>{app}</ConvexAuthProvider> : app}
   </StrictMode>,
 );

@@ -115,7 +115,7 @@ const outputExample = `{
 }`;
 
 export default function Landing() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, configured } = useAuth();
   const navigate = useNavigate();
 
   const handleCta = () => {
@@ -151,6 +151,14 @@ export default function Landing() {
           </div>
         </div>
       </nav>
+
+      {!configured && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-5 py-2.5 text-center text-xs text-amber-800 dark:text-amber-300">
+          Backend is not configured. The interface is visible, but sign-in and reviews
+          are disabled until <code className="font-mono">VITE_CONVEX_URL</code> is set in{" "}
+          <code className="font-mono">.env.local</code>.
+        </div>
+      )}
 
       <section className="relative mx-auto max-w-6xl px-5 pb-16 pt-16 lg:px-8 lg:pb-24 lg:pt-24">
         <div className="pointer-events-none absolute inset-0 dot-grid opacity-30" aria-hidden="true" />
