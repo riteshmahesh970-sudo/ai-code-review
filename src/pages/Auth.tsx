@@ -32,7 +32,7 @@ function resolveRedirectAfterAuth(returnTo: string | null, fallback = "/dashboar
 }
 
 function Auth({ redirectAfterAuth }: AuthProps = {}) {
-  const { isLoading: authLoading, isAuthenticated, signIn } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, signIn, configured } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirect = resolveRedirectAfterAuth(searchParams.get("returnTo"), redirectAfterAuth);
@@ -121,6 +121,14 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
       {/* Auth Content */}
       <div className="relative z-10 flex-1 flex items-center justify-center px-6 py-12">
+        <div className="w-full max-w-[400px]">
+          {!configured && (
+            <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
+              Backend is not configured. Set <code className="font-mono">VITE_CONVEX_URL</code>{" "}
+              in <code className="font-mono">.env.local</code> and restart the dev server to
+              enable sign-in.
+            </div>
+          )}
         <Card className="w-full max-w-[400px] border-border/50 shadow-xl shadow-foreground/[0.04] rounded-2xl overflow-hidden">
           {step === "signIn" ? (
             <>
@@ -153,6 +161,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                       type="submit"
                       variant="outline"
                       size="icon"
+                      aria-label="Send verification code"
                       disabled={isLoading}
                       className="cursor-pointer shrink-0 rounded-xl h-11 w-11"
                     >
@@ -164,7 +173,12 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                     </Button>
                   </div>
                   {error && (
-                    <p className="mt-2.5 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+                    <p
+                      role="alert"
+                      className="mt-2.5 text-sm text-red-700 dark:text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"
+                    >
+                      {error}
+                    </p>
                   )}
 
                   <div className="mt-6">
@@ -233,11 +247,17 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                     </InputOTP>
                   </div>
                   {error && (
-                    <p className="mt-2.5 text-sm text-red-600 text-center bg-red-50 rounded-lg px-3 py-2">{error}</p>
+                    <p
+                      role="alert"
+                      className="mt-2.5 text-sm text-red-700 dark:text-red-400 text-center bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"
+                    >
+                      {error}
+                    </p>
                   )}
                   <p className="text-sm text-muted-foreground text-center mt-4">
                     Didn't receive a code?{" "}
                     <Button
+                      type="button"
                       variant="link"
                       className="p-0 h-auto cursor-pointer"
                       onClick={() => setStep("signIn")}
@@ -290,6 +310,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
             </a>
           </div>
         </Card>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import { useTheme } from "next-themes";
 import ReactDiffViewer, { DiffMethod } from "react-diff-viewer-continued";
-import { useState } from "react";
 
 interface CodeDiffViewerProps {
   oldCode: string;
@@ -9,9 +8,8 @@ interface CodeDiffViewerProps {
   filePath?: string;
 }
 
-export function CodeDiffViewer({ oldCode, newCode, language = "typescript", filePath }: CodeDiffViewerProps) {
+export function CodeDiffViewer({ oldCode, newCode, filePath }: CodeDiffViewerProps) {
   const { theme } = useTheme();
-  const [expanded, setExpanded] = useState(false);
 
   const customStyles = {
     variables: {

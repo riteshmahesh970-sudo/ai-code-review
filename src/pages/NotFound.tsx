@@ -1,26 +1,24 @@
-import { motion } from "framer-motion";
+import { Link } from "react-router";
+import { ArrowLeft, GitBranch } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="min-h-screen flex flex-col"
-    >
-
-      
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <div className="max-w-5xl mx-auto relative px-4">
-          <div className="flex items-center justify-center min-h-[200px]">
-            <div className="text-center">
-              <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
-              <p className="text-lg text-gray-600">Page Not Found</p>
-            </div>
-          </div>
-        </div>
+    <main className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground px-6 text-center">
+      <div className="flex size-12 items-center justify-center rounded-2xl bg-foreground">
+        <GitBranch className="size-5 text-background" strokeWidth={2.5} />
       </div>
-    </motion.div>
+      <p className="mt-6 text-sm font-medium text-muted-foreground">404</p>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight">Page not found</h1>
+      <p className="mt-3 max-w-md text-sm text-muted-foreground">
+        The page you requested does not exist or may have moved.
+      </p>
+      <Link
+        to="/"
+        className="mt-7 inline-flex items-center gap-2 rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90"
+      >
+        <ArrowLeft className="size-4" />
+        Back to home
+      </Link>
+    </main>
   );
 }

@@ -1,7 +1,6 @@
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
 import { useNavigate } from "react-router";
-import { InterferenceBg } from "@/components/InterferenceBg";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroDemo } from "@/components/HeroDemo";
 import {
@@ -18,591 +17,391 @@ import {
   Lock,
   Sparkles,
   ChevronRight,
+  BookOpen,
+  FileCheck2,
 } from "lucide-react";
-import { useRef } from "react";
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 30 },
+  hidden: { opacity: 0, y: 14 },
   visible: (i: number) => ({
     opacity: 1,
     y: 0,
     transition: {
-      delay: i * 0.08,
-      duration: 0.6,
+      delay: i * 0.05,
+      duration: 0.4,
       ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
     },
   }),
 };
 
-const staggerContainer = {
-  hidden: {},
-  visible: {
-    transition: {
-      staggerChildren: 0.06,
-    },
-  },
-};
-
-const scaleIn = {
-  hidden: { opacity: 0, scale: 0.95 },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-};
-
 const agents = [
   {
-    name: "Code_Analyzer",
-    tier: "Fast / Cheap",
+    name: "Security_Auditor",
+    tier: "Security",
     description:
-      "Syntax verification, linting, basic static security scanning, and context chunking. Runs first to map the codebase.",
-    icon: Cpu,
-    color: "bg-slate-100 text-slate-600 border-slate-200",
-    accent: "group-hover:border-slate-300",
+      "Checks authentication and authorization logic, injection risks, secret exposure, unsafe input handling and trust boundaries.",
+    icon: Shield,
   },
   {
     name: "Logic_Reasoner",
-    tier: "Advanced Reasoning",
+    tier: "Correctness",
     description:
-      "Algorithmic efficiency, edge-case analysis, concurrency bug detection, and deep semantic review of critical paths.",
+      "Looks for edge cases, state management mistakes, concurrency problems, error-handling gaps and likely runtime bugs.",
     icon: Zap,
-    color: "bg-amber-50 text-amber-600 border-amber-200",
-    accent: "group-hover:border-amber-300",
   },
   {
-    name: "Security_Auditor",
-    tier: "Specialized Domain",
+    name: "Performance_Reviewer",
+    tier: "Performance",
     description:
-      "Vulnerability matching against OWASP Top 10, memory leaks, credential exposure, and injection risk detection.",
-    icon: Shield,
-    color: "bg-red-50 text-red-600 border-red-200",
-    accent: "group-hover:border-red-300",
+      "Reviews algorithmic complexity, unnecessary work, I/O patterns, memory growth, caching and scalability risks.",
+    icon: Cpu,
+  },
+  {
+    name: "Review_Synthesizer",
+    tier: "Synthesis",
+    description:
+      "Merges specialist findings, removes duplicates, and produces the summary and confidence score. Evidence is verified deterministically after synthesis.",
+    icon: FileCheck2,
   },
 ];
 
 const steps = [
-  { label: "Paste your repository URL", icon: Braces },
-  { label: "Code_Analyzer maps the codebase", icon: Cpu },
-  { label: "Logic_Reasoner reviews critical paths", icon: Zap },
-  { label: "Security_Auditor scans for vulnerabilities", icon: Shield },
-  { label: "Structured JSON report delivered", icon: CheckCircle2 },
+  { label: "Paste a public GitHub repository URL", icon: Braces },
+  { label: "The loader samples up to 18 eligible files and records coverage", icon: FileCheck2 },
+  { label: "Three specialist agents review the snapshot in parallel", icon: Cpu },
+  { label: "The synthesizer merges findings; Zod and evidence checks filter output", icon: Shield },
+  { label: "Results stream live to the dashboard and export as JSON or PDF", icon: CheckCircle2 },
 ];
 
 const stats = [
-  { value: "3", label: "Specialized agents" },
-  { value: "< 10s", label: "Average latency" },
-  { value: "OWASP", label: "Security coverage" },
-  { value: "100%", label: "Structured output" },
+  { value: "3 + 1", label: "Specialist agents + synthesizer" },
+  { value: "18", label: "Maximum files sampled per review" },
+  { value: "Zod", label: "Validated model output" },
+  { value: "RAG", label: "Documentation assistant with citations" },
 ];
 
+const outputExample = `{
+  "repository": "https://github.com/owner/repository",
+  "verdict": "INCOMPLETE_REVIEW",
+  "coverage": {
+    "eligibleFiles": 120,
+    "selectedFiles": 18,
+    "processedFiles": 18,
+    "partial": true
+  },
+  "executionMetadata": {
+    "tokensConsumed": 14820,
+    "latencyMs": 3240,
+    "agentsInvoked": [
+      "Security_Auditor",
+      "Logic_Reasoner",
+      "Performance_Reviewer",
+      "Review_Synthesizer"
+    ],
+    "cacheHit": false
+  },
+  "findings": [
+    {
+      "findingId": "SECURITY-src/api/auth.ts-42",
+      "severity": "HIGH",
+      "category": "SECURITY",
+      "filePath": "src/api/auth.ts",
+      "lineNumber": 42,
+      "description": "…",
+      "suggestedFix": "…",
+      "evidence": { "verified": true, "lineStart": 40, "lineEnd": 44 }
+    }
+  ]
+}`;
+
 export default function Landing() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, configured } = useAuth();
   const navigate = useNavigate();
-  const heroRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({
-    target: heroRef,
-    offset: ["start start", "end start"],
-  });
-  const heroOpacity = useTransform(scrollYProgress, [0, 1], [1, 0]);
-  const heroY = useTransform(scrollYProgress, [0, 1], [0, 60]);
 
   const handleCta = () => {
-    if (isAuthenticated) {
-      navigate("/dashboard");
-    } else {
-      navigate("/auth?returnTo=/dashboard");
-    }
+    if (isAuthenticated) navigate("/dashboard");
+    else navigate("/auth?returnTo=/dashboard");
   };
 
   return (
-    <div className="relative min-h-screen bg-background text-foreground overflow-hidden">
-      <InterferenceBg />
-      {/* Nav */}
-      <nav className="relative z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 lg:px-8 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-foreground shadow-sm">
+    <div className="min-h-screen bg-background text-foreground">
+      <nav className="sticky top-0 z-50 border-b border-border bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-foreground">
               <GitBranch className="size-4 text-background" strokeWidth={2.5} />
             </div>
-            <span className="text-[15px] font-semibold tracking-tight">
-              Auditflow
-            </span>
+            <span className="text-sm font-semibold tracking-tight">Auditflow</span>
           </div>
           <div className="flex items-center gap-3">
-            <a
-              href="#architecture"
-              className="hidden sm:block text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
+            <a href="#architecture" className="hidden text-sm text-muted-foreground transition-colors hover:text-foreground sm:block">
               How it works
+            </a>
+            <a href="#assistant" className="hidden text-sm text-muted-foreground transition-colors hover:text-foreground sm:block">
+              Docs assistant
             </a>
             <ThemeToggle />
             <button
+              type="button"
               onClick={handleCta}
-              className="cursor-pointer rounded-xl bg-foreground px-5 py-2.5 text-sm font-medium text-background transition-all hover:shadow-lg hover:shadow-foreground/10 hover:scale-[1.02] active:scale-[0.98]"
+              className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
             >
-              Open App
+              Open app
             </button>
           </div>
         </div>
       </nav>
 
-      {/* Hero */}
-      <section ref={heroRef} className="relative">
-        {/* Decorative background */}
-        <div className="absolute inset-0 dot-grid opacity-40" />
-        <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-gradient-to-bl from-accent-slate/[0.06] to-transparent rounded-full blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-gradient-to-tr from-accent-slate/[0.04] to-transparent rounded-full blur-3xl" />
+      {!configured && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-5 py-2.5 text-center text-xs text-amber-800 dark:text-amber-300">
+          Backend is not configured. The interface is visible, but sign-in and reviews
+          are disabled until <code className="font-mono">VITE_CONVEX_URL</code> is set in{" "}
+          <code className="font-mono">.env.local</code>.
+        </div>
+      )}
 
-        <motion.div
-          style={{ opacity: heroOpacity, y: heroY }}
-          className="relative mx-auto max-w-6xl px-6 lg:px-8 pt-28 pb-24 lg:pt-36 lg:pb-32"
-        >
+      <section className="relative mx-auto max-w-6xl px-5 pb-16 pt-16 lg:px-8 lg:pb-24 lg:pt-24">
+        <div className="pointer-events-none absolute inset-0 dot-grid opacity-30" aria-hidden="true" />
+        <motion.div initial="hidden" animate="visible" className="relative max-w-3xl">
           <motion.div
-            initial="hidden"
-            animate="visible"
-            className="max-w-3xl"
+            variants={fadeUp}
+            custom={0}
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1"
           >
-            <motion.div
-              variants={fadeUp}
-              custom={0}
-              className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/80 backdrop-blur-sm px-4 py-1.5 mb-8"
-            >
-              <Sparkles className="size-3.5 text-accent-slate" />
-              <span className="text-xs font-medium text-muted-foreground">
-                Enterprise AI Code Review
-              </span>
-            </motion.div>
-
-            <motion.h1
-              variants={fadeUp}
-              custom={1}
-              className="text-[2.75rem] sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] leading-[1.05]"
-            >
-              Multi-agent code audit
-              <br />
-              <span className="text-muted-foreground">in a single report.</span>
-            </motion.h1>
-
-            <motion.p
-              variants={fadeUp}
-              custom={2}
-              className="mt-7 max-w-xl text-[15px] leading-[1.7] text-muted-foreground"
-            >
-              Three specialized AI agents — code analysis, logic reasoning, and
-              security auditing — run in parallel on your entire repository and
-              return a structured, actionable JSON report.
-            </motion.p>
-
-            <motion.div
-              variants={fadeUp}
-              custom={3}
-              className="mt-10 flex flex-wrap items-center gap-4"
-            >
-              <button
-                onClick={handleCta}
-                className="cursor-pointer group flex items-center gap-2.5 rounded-xl bg-foreground px-6 py-3 text-sm font-medium text-background transition-all hover:shadow-lg hover:shadow-foreground/10 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                Start a review
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-              </button>
-              <a
-                href="#architecture"
-                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
-                See how it works
-                <ChevronRight className="size-3.5" />
-              </a>
-            </motion.div>
+            <Sparkles className="size-3.5 text-muted-foreground" />
+            <span className="text-xs font-medium text-muted-foreground">Multi-agent AI code review</span>
           </motion.div>
 
-          {/* Stats row */}
-          <motion.div
-            initial="hidden"
-            animate="visible"
-            variants={staggerContainer}
-            className="mt-20 grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8"
+          <motion.h1
+            variants={fadeUp}
+            custom={1}
+            className="text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl"
           >
-            {stats.map((stat) => (
-              <motion.div
-                key={stat.label}
-                variants={scaleIn}
-                className="group"
-              >
-                <p className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                  {stat.value}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {stat.label}
-                </p>
-              </motion.div>
-            ))}
+            Multi-agent code review
+            <br />
+            <span className="text-muted-foreground">with checked evidence.</span>
+          </motion.h1>
+
+          <motion.p
+            variants={fadeUp}
+            custom={2}
+            className="mt-6 max-w-2xl text-[15px] leading-relaxed text-muted-foreground"
+          >
+            Security, logic and performance agents review a sample of up to 18 supported files in parallel.
+            A synthesis pass removes duplicates, and each finding is verified against the repository snapshot.
+            Coverage is reported explicitly, so a partial review is never shown as a complete approval.
+          </motion.p>
+
+          <motion.div variants={fadeUp} custom={3} className="mt-8 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={handleCta}
+              className="group inline-flex items-center gap-2 rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90"
+            >
+              Start a review
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+            </button>
+            <a href="#architecture" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+              See how it works
+              <ChevronRight className="size-3.5" />
+            </a>
           </motion.div>
         </motion.div>
 
-        {/* Hero Demo */}
-        <div className="relative mt-16 max-w-4xl mx-auto">
+        <motion.dl
+          initial="hidden"
+          animate="visible"
+          className="relative mt-14 grid grid-cols-2 gap-6 sm:grid-cols-4"
+        >
+          {stats.map((stat, index) => (
+            <motion.div key={stat.label} variants={fadeUp} custom={index + 2}>
+              <dt className="text-2xl font-semibold tracking-tight">{stat.value}</dt>
+              <dd className="mt-1 text-xs text-muted-foreground">{stat.label}</dd>
+            </motion.div>
+          ))}
+        </motion.dl>
+
+        <div className="relative mt-14">
           <HeroDemo />
         </div>
       </section>
 
-      {/* Divider */}
-      <div className="mx-auto max-w-6xl px-6 lg:px-8">
-        <div className="border-t border-border/50" />
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="border-t border-border" />
       </div>
 
-      {/* Architecture */}
-      <section id="architecture" className="relative mx-auto max-w-6xl px-6 lg:px-8 py-24 lg:py-32">
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-        >
-          <motion.div
-            variants={fadeUp}
-            custom={0}
-            className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/80 px-4 py-1.5 mb-6"
-          >
-            <Eye className="size-3.5 text-accent-slate" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Agent Architecture
-            </span>
+      <section id="architecture" className="mx-auto max-w-6xl px-5 py-16 lg:px-8 lg:py-24">
+        <motion.div initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.2 }}>
+          <motion.div variants={fadeUp} custom={0} className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1">
+            <Eye className="size-3.5 text-muted-foreground" />
+            <span className="text-xs font-medium text-muted-foreground">Agent architecture</span>
           </motion.div>
-          <motion.h2
-            variants={fadeUp}
-            custom={1}
-            className="text-3xl lg:text-4xl font-bold tracking-[-0.02em]"
-          >
-            Three agents. One pipeline.
+          <motion.h2 variants={fadeUp} custom={1} className="text-3xl font-bold tracking-tight lg:text-4xl">
+            Three specialists. One synthesizer.
           </motion.h2>
-          <motion.p
-            variants={fadeUp}
-            custom={2}
-            className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted-foreground"
-          >
-            Each agent is optimized for a specific analysis tier. Tasks are
-            decomposed, routed by complexity, and cached for cost efficiency.
+          <motion.p variants={fadeUp} custom={2} className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+            Each agent receives the same numbered snapshot and reviews it from a separate perspective.
+            Agent runs, status, duration and token counts are recorded live in Convex.
           </motion.p>
         </motion.div>
 
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-60px" }}
-          variants={staggerContainer}
-          className="mt-14 grid gap-4 sm:grid-cols-3"
-        >
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {agents.map((agent) => (
-            <motion.div
-              key={agent.name}
-              variants={scaleIn}
-              className={`group relative rounded-2xl border border-border/50 bg-card p-6 transition-all duration-300 hover:shadow-lg hover:shadow-foreground/[0.03] ${agent.accent}`}
-            >
-              <div className={`inline-flex size-10 items-center justify-center rounded-xl border ${agent.color} mb-5`}>
-                <agent.icon className="size-4.5" />
+            <div key={agent.name} className="rounded-xl border border-border bg-card p-5">
+              <div className="mb-4 inline-flex size-9 items-center justify-center rounded-lg border border-border bg-muted">
+                <agent.icon className="size-4" />
               </div>
-              <h3 className="text-base font-semibold tracking-tight">
-                {agent.name}
-              </h3>
-              <p className="mt-0.5 text-xs font-medium text-muted-foreground/70">
-                {agent.tier}
-              </p>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                {agent.description}
-              </p>
-            </motion.div>
+              <h3 className="text-sm font-semibold tracking-tight">{agent.name}</h3>
+              <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">{agent.tier}</p>
+              <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{agent.description}</p>
+            </div>
           ))}
-        </motion.div>
+        </div>
       </section>
 
-      {/* Divider */}
-      <div className="mx-auto max-w-6xl px-6 lg:px-8">
-        <div className="border-t border-border/50" />
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="border-t border-border" />
       </div>
 
-      {/* Pipeline steps */}
-      <section className="mx-auto max-w-6xl px-6 lg:px-8 py-24 lg:py-32">
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-        >
-          <motion.div
-            variants={fadeUp}
-            custom={0}
-            className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/80 px-4 py-1.5 mb-6"
-          >
-            <Lock className="size-3.5 text-accent-slate" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Pipeline
-            </span>
-          </motion.div>
-          <motion.h2
-            variants={fadeUp}
-            custom={1}
-            className="text-3xl lg:text-4xl font-bold tracking-[-0.02em]"
-          >
-            From URL to structured report.
-          </motion.h2>
-        </motion.div>
+      <section className="mx-auto max-w-6xl px-5 py-16 lg:px-8 lg:py-24">
+        <div className="mb-10 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1">
+          <Lock className="size-3.5 text-muted-foreground" />
+          <span className="text-xs font-medium text-muted-foreground">Pipeline</span>
+        </div>
+        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">From URL to verified report.</h2>
 
-        <div className="mt-14">
-          <div className="relative">
-            {/* Vertical line connector */}
-            <div className="absolute left-[19px] top-0 bottom-0 w-px bg-border/50 hidden sm:block" />
+        <ol className="mt-10 space-y-0">
+          {steps.map((step, index) => (
+            <li key={step.label} className="flex items-center gap-4 border-b border-border/70 py-4 last:border-0">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+                <step.icon className="size-4" />
+              </div>
+              <span className="font-mono text-xs text-muted-foreground/60">{String(index + 1).padStart(2, "0")}</span>
+              <span className="text-sm">{step.label}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-            <motion.div
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, margin: "-60px" }}
-              variants={staggerContainer}
-              className="space-y-0"
-            >
-              {steps.map((step, i) => (
-                <motion.div
-                  key={step.label}
-                  variants={fadeUp}
-                  custom={i}
-                  className="relative flex items-center gap-5 py-5"
-                >
-                  <div className="relative z-10 flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-card text-muted-foreground">
-                    <step.icon className="size-4" />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono font-medium text-muted-foreground/40">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <p className="text-sm font-medium">{step.label}</p>
-                  </div>
-                </motion.div>
-              ))}
-            </motion.div>
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="border-t border-border" />
+      </div>
+
+      <section id="assistant" className="mx-auto max-w-6xl px-5 py-16 lg:px-8 lg:py-24">
+        <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1">
+          <BookOpen className="size-3.5 text-muted-foreground" />
+          <span className="text-xs font-medium text-muted-foreground">Documentation assistant</span>
+        </div>
+        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">Ask your project documentation.</h2>
+        <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+          Index README, architecture and docs markdown from a repository. Documents are chunked, embedded and searched by vector similarity.
+          Answers include source citations, and questions are declined when the documentation does not contain the answer.
+        </p>
+        <div className="mt-8 grid gap-4 sm:grid-cols-3">
+          {[
+            { title: "Chunk & embed", text: "Markdown is split on headings and paragraphs, then embedded with Gemini into a 768-dimension vector index." },
+            { title: "Retrieve & cite", text: "Answers reference exact source paths and chunk indexes. Citations are checked against retrieved chunks." },
+            { title: "Decline honestly", text: "If retrieval or citation checks fail, the assistant declines instead of guessing." },
+          ].map((item) => (
+            <div key={item.title} className="rounded-xl border border-border bg-card p-5">
+              <h3 className="text-sm font-semibold">{item.title}</h3>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{item.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="border-t border-border" />
+      </div>
+
+      <section className="mx-auto max-w-6xl px-5 py-16 lg:px-8 lg:py-24">
+        <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1">
+          <Braces className="size-3.5 text-muted-foreground" />
+          <span className="text-xs font-medium text-muted-foreground">Output</span>
+        </div>
+        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">Structured JSON, validated end to end.</h2>
+        <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+          Model responses use Gemini structured output and are validated with Zod. Findings that reference missing files or lines are rejected.
+          Illustrative shape of an exported review:
+        </p>
+        <div className="mt-8 overflow-hidden rounded-xl border border-border bg-card">
+          <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+            <div className="flex gap-1.5">
+              <div className="size-2.5 rounded-full bg-muted-foreground/25" />
+              <div className="size-2.5 rounded-full bg-muted-foreground/25" />
+              <div className="size-2.5 rounded-full bg-muted-foreground/25" />
+            </div>
+            <span className="ml-2 font-mono text-xs text-muted-foreground">review_export.json</span>
+          </div>
+          <pre className="overflow-x-auto p-5 font-mono text-xs leading-6 text-muted-foreground">{outputExample}</pre>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="border-t border-border" />
+      </div>
+
+      <section className="mx-auto max-w-6xl px-5 py-16 lg:px-8 lg:py-24">
+        <h2 className="text-center text-2xl font-bold tracking-tight lg:text-3xl">Coverage-aware verdicts.</h2>
+        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="size-4" />
+              <p className="text-sm font-semibold">APPROVED</p>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">All eligible files were processed and no high-severity findings were produced.</p>
+          </div>
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-4">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="size-4" />
+              <p className="text-sm font-semibold">CHANGES REQUESTED</p>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">High or medium-severity findings need attention.</p>
+          </div>
+          <div className="rounded-xl border border-red-500/25 bg-red-500/10 p-4">
+            <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
+              <XCircle className="size-4" />
+              <p className="text-sm font-semibold">CRITICAL BLOCKER</p>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">At least one critical finding needs immediate action.</p>
+          </div>
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-4">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="size-4" />
+              <p className="text-sm font-semibold">INCOMPLETE REVIEW</p>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">The sample was partial or no supported files were found. Not an approval.</p>
           </div>
         </div>
       </section>
 
-      {/* Divider */}
-      <div className="mx-auto max-w-6xl px-6 lg:px-8">
-        <div className="border-t border-border/50" />
-      </div>
-
-      {/* Output schema preview */}
-      <section className="mx-auto max-w-6xl px-6 lg:px-8 py-24 lg:py-32">
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-        >
-          <motion.div
-            variants={fadeUp}
-            custom={0}
-            className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/80 px-4 py-1.5 mb-6"
+      <section className="mx-auto max-w-6xl px-5 pb-16 lg:px-8 lg:pb-24">
+        <div className="rounded-2xl border border-border bg-card p-8 text-center sm:p-12">
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Review your codebase with evidence.</h2>
+          <p className="mx-auto mt-3 max-w-lg text-sm text-muted-foreground">
+            Paste a repository URL, follow real agent progress, and export a report that states exactly what was and was not reviewed.
+          </p>
+          <button
+            type="button"
+            onClick={handleCta}
+            className="group mt-7 inline-flex items-center gap-2 rounded-lg bg-foreground px-6 py-3 text-sm font-medium text-background transition-opacity hover:opacity-90"
           >
-            <Braces className="size-3.5 text-accent-slate" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Output Schema
-            </span>
-          </motion.div>
-          <motion.h2
-            variants={fadeUp}
-            custom={1}
-            className="text-3xl lg:text-4xl font-bold tracking-[-0.02em]"
-          >
-            Structured JSON. Every time.
-          </motion.h2>
-          <motion.p
-            variants={fadeUp}
-            custom={2}
-            className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted-foreground"
-          >
-            Every review returns a deterministic JSON payload with execution
-            metadata, severity-scored findings, and complexity deltas.
-          </motion.p>
-        </motion.div>
-
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-60px" }}
-          variants={scaleIn}
-          className="mt-12 relative"
-        >
-          {/* Window chrome */}
-          <div className="rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xl shadow-foreground/[0.04]">
-            <div className="flex items-center gap-2 border-b border-border/50 px-5 py-3">
-              <div className="flex gap-1.5">
-                <div className="size-2.5 rounded-full bg-muted" />
-                <div className="size-2.5 rounded-full bg-muted" />
-                <div className="size-2.5 rounded-full bg-muted" />
-              </div>
-              <span className="ml-2 text-xs font-mono text-muted-foreground/60">
-                review_output.json
-              </span>
-            </div>
-            <pre className="overflow-x-auto p-6 text-[13px] leading-6 text-muted-foreground font-mono">
-{`{
-  "execution_metadata": {
-    "tokens_consumed": 14820,
-    "latency_ms": 3240,
-    "agents_invoked": [
-      "Code_Analyzer",
-      "Logic_Reasoner",
-      "Security_Auditor"
-    ],
-    "cache_hit": false
-  },
-  "review_summary": {
-    "status": "CHANGES_REQUESTED",
-    "confidence_score": 0.91
-  },
-  "findings": [
-    {
-      "id": "SEC-001",
-      "severity": "HIGH",
-      "file_path": "src/api/auth.ts",
-      "line_number": 42,
-      "category": "SECURITY",
-      "description": "Unvalidated input passed to SQL query",
-      "suggested_fix": "Use parameterized queries"
-    }
-  ],
-  "deterministic_metrics": {
-    "cyclomatic_complexity_delta": +3,
-    "test_coverage_impact": "2 files lack test coverage"
-  }
-}`}
-            </pre>
-          </div>
-        </motion.div>
+            Get started
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          </button>
+        </div>
       </section>
 
-      {/* Divider */}
-      <div className="mx-auto max-w-6xl px-6 lg:px-8">
-        <div className="border-t border-border/50" />
-      </div>
-
-      {/* Status badges section */}
-      <section className="mx-auto max-w-6xl px-6 lg:px-8 py-24 lg:py-32">
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-80px" }}
-          className="text-center"
-        >
-          <motion.h2
-            variants={fadeUp}
-            custom={0}
-            className="text-2xl lg:text-3xl font-bold tracking-[-0.02em] mb-10"
-          >
-            Clear verdicts, every review.
-          </motion.h2>
-          <motion.div
-            variants={staggerContainer}
-            className="flex flex-wrap justify-center gap-5"
-          >
-            <motion.div
-              variants={scaleIn}
-              className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-6 py-4"
-            >
-              <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-100">
-                <CheckCircle2 className="size-5 text-emerald-600" />
-              </div>
-              <div className="text-left">
-                <p className="text-sm font-semibold text-emerald-800">
-                  APPROVED
-                </p>
-                <p className="text-xs text-emerald-600/80">
-                  No issues found
-                </p>
-              </div>
-            </motion.div>
-            <motion.div
-              variants={scaleIn}
-              className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-6 py-4"
-            >
-              <div className="flex size-9 items-center justify-center rounded-xl bg-amber-100">
-                <AlertTriangle className="size-5 text-amber-600" />
-              </div>
-              <div className="text-left">
-                <p className="text-sm font-semibold text-amber-800">
-                  CHANGES REQUESTED
-                </p>
-                <p className="text-xs text-amber-600/80">
-                  Review required
-                </p>
-              </div>
-            </motion.div>
-            <motion.div
-              variants={scaleIn}
-              className="flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-6 py-4"
-            >
-              <div className="flex size-9 items-center justify-center rounded-xl bg-red-100">
-                <XCircle className="size-5 text-red-600" />
-              </div>
-              <div className="text-left">
-                <p className="text-sm font-semibold text-red-800">
-                  CRITICAL BLOCKER
-                </p>
-                <p className="text-xs text-red-600/80">
-                  Immediate action needed
-                </p>
-              </div>
-            </motion.div>
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* CTA section */}
-      <section className="relative mx-auto max-w-6xl px-6 lg:px-8 pb-24 lg:pb-32">
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-80px" }}
-          className="relative overflow-hidden rounded-3xl border border-border/50 bg-card p-10 sm:p-14 text-center"
-        >
-          <div className="absolute inset-0 dot-grid opacity-30" />
-          <div className="relative">
-            <motion.h2
-              variants={fadeUp}
-              custom={0}
-              className="text-2xl sm:text-3xl font-bold tracking-[-0.02em]"
-            >
-              Ready to audit your codebase?
-            </motion.h2>
-            <motion.p
-              variants={fadeUp}
-              custom={1}
-              className="mt-3 text-sm text-muted-foreground max-w-md mx-auto"
-            >
-              Paste a repository URL and let three specialized AI agents find
-              bugs, security flaws, and performance issues.
-            </motion.p>
-            <motion.div variants={fadeUp} custom={2} className="mt-8">
-              <button
-                onClick={handleCta}
-                className="cursor-pointer group inline-flex items-center gap-2.5 rounded-xl bg-foreground px-7 py-3.5 text-sm font-medium text-background transition-all hover:shadow-lg hover:shadow-foreground/10 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                Get started
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-              </button>
-            </motion.div>
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-border/50 bg-card/30">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 lg:px-8 py-6">
-          <div className="flex items-center gap-2.5">
+      <footer className="border-t border-border bg-card/40">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-5 lg:px-8">
+          <div className="flex items-center gap-2">
             <div className="flex size-6 items-center justify-center rounded-md bg-foreground">
               <GitBranch className="size-3 text-background" strokeWidth={2.5} />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Auditflow — Enterprise AI Code Review
-            </p>
+            <p className="text-xs text-muted-foreground">Auditflow — AI-assisted code review</p>
           </div>
-          <p className="text-xs text-muted-foreground/50">v1.0</p>
+          <p className="text-xs text-muted-foreground/70">Findings are AI-assisted and must be verified by a developer.</p>
         </div>
       </footer>
     </div>
