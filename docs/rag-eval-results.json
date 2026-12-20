@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T21:17:33.577Z",
+  "generatedAt": "2026-12-20T07:27:34.512Z",
   "method": "Deterministic hashed lexical embeddings (256 dims) over markdown chunks; not Gemini embeddings.",
   "chunking": {
     "maxChars": 900,

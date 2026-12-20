@@ -103,3 +103,75 @@ export async function readJsonSafely<T>(response: Response): Promise<T> {
     throw new HttpError("Response was not valid JSON.", response.status, false);
   }
 }
+
+export class FileSizeLimitError extends Error {
+  limitBytes: number;
+  constructor(limitBytes: number) {
+    super(`Response exceeds the ${limitBytes}-byte size limit.`);
+    this.name = "FileSizeLimitError";
+    this.limitBytes = limitBytes;
+  }
+}
+
+/**
+ * Reads a text response while enforcing a byte limit before buffering the full
+ * body. Rejects oversized Content-Length headers immediately, then counts bytes
+ * from the stream and cancels the body as soon as the limit is exceeded.
+ */
+export async function readResponseTextWithLimit(
+  response: Response,
+  maxBytes: number,
+): Promise<string> {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+    throw new Error("Maximum response size must be a positive number.");
+  }
+
+  const declaredHeader = response.headers.get("content-length");
+  if (declaredHeader !== null) {
+    const declared = Number(declaredHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Ignore cancel failures; the size error is the important result.
+      }
+      throw new FileSizeLimitError(maxBytes);
+    }
+  }
+
+  if (!response.body) {
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    if (buffer.byteLength > maxBytes) throw new FileSizeLimitError(maxBytes);
+    return new TextDecoder().decode(buffer);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Ignore cancel failures; the size error is the important result.
+        }
+        throw new FileSizeLimitError(maxBytes);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // The reader may already be released after cancel().
+    }
+  }
+}

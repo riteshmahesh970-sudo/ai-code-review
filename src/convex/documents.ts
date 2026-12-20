@@ -192,6 +192,23 @@ export const createDocument = mutation({
   handler: async (ctx, args): Promise<Id<"documents">> => {
     const identity = await requireIdentity(ctx);
     const repoUrl = normalizeRepoUrl(args.repoUrl);
+    const now = Date.now();
+    // Rate-limit check and reservation happen in one mutation transaction so
+    // concurrent ingest requests cannot both pass the same check.
+    const recent = await ctx.db
+      .query("documents")
+      .withIndex("by_user_created", (q) =>
+        q.eq("userId", identity.subject).gte("createdAt", now - HOUR_MS),
+      )
+      .collect();
+    const limits = readLimitsFromEnv(process.env);
+    const rate = evaluateHourlyLimit(
+      recent.map((doc) => doc.createdAt),
+      now,
+      limits.ingestPerHour,
+      "documentation indexing per hour",
+    );
+    if (!rate.allowed) throw new Error(rate.reason);
     return await ctx.db.insert("documents", {
       userId: identity.subject,
       repoUrl,
@@ -199,7 +216,7 @@ export const createDocument = mutation({
       status: "pending",
       sourcePaths: [],
       chunkCount: 0,
-      createdAt: Date.now(),
+      createdAt: now,
     });
   },
 });
@@ -261,19 +278,53 @@ export const storeChunks = mutation({
   },
 });
 
-export const recordAssistantQuery = mutation({
-  args: {
-    documentId: v.optional(v.id("documents")),
-    answered: v.boolean(),
-  },
-  handler: async (ctx, args) => {
+/**
+ * Atomically checks the hourly assistant limit and reserves a slot before any
+ * external work starts. Convex mutations are serializable, so concurrent calls
+ * cannot both observe a free slot.
+ */
+export const reserveAssistantQuery = mutation({
+  args: { documentId: v.optional(v.id("documents")) },
+  handler: async (ctx, args): Promise<Id<"assistantQueries">> => {
     const identity = await requireIdentity(ctx);
-    await ctx.db.insert("assistantQueries", {
+    if (args.documentId) {
+      const document = await ctx.db.get(args.documentId);
+      if (!document || document.userId !== identity.subject) {
+        throw new Error("Document not found");
+      }
+    }
+    const now = Date.now();
+    const recent = await ctx.db
+      .query("assistantQueries")
+      .withIndex("by_user_created", (q) =>
+        q.eq("userId", identity.subject).gte("createdAt", now - HOUR_MS),
+      )
+      .collect();
+    const limits = readLimitsFromEnv(process.env);
+    const rate = evaluateHourlyLimit(
+      recent.map((row) => row.createdAt),
+      now,
+      limits.assistantQueriesPerHour,
+      "assistant questions per hour",
+    );
+    if (!rate.allowed) throw new Error(rate.reason);
+    return await ctx.db.insert("assistantQueries", {
       userId: identity.subject,
       documentId: args.documentId,
-      answered: args.answered,
-      createdAt: Date.now(),
+      answered: false,
+      createdAt: now,
     });
+  },
+});
+
+export const markAssistantQueryAnswered = mutation({
+  args: { queryId: v.id("assistantQueries"), answered: v.boolean() },
+  handler: async (ctx, args) => {
+    const identity = await requireIdentity(ctx);
+    const query = await ctx.db.get(args.queryId);
+    if (!query) throw new Error("Assistant query not found.");
+    assertOwnership(identity.subject, query.userId, "Assistant query not found.");
+    await ctx.db.patch(args.queryId, { answered: args.answered });
   },
 });
 
@@ -287,22 +338,6 @@ export const listDocuments = query({
       .withIndex("by_user_created", (q) => q.eq("userId", identity.subject))
       .order("desc")
       .collect();
-  },
-});
-
-export const recentQueryTimestamps = query({
-  args: {},
-  handler: async (ctx): Promise<number[]> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
-    const now = Date.now();
-    const rows = await ctx.db
-      .query("assistantQueries")
-      .withIndex("by_user_created", (q) =>
-        q.eq("userId", identity.subject).gte("createdAt", now - HOUR_MS),
-      )
-      .collect();
-    return rows.map((row) => row.createdAt);
   },
 });
 
@@ -339,24 +374,15 @@ export const ingestFromRepo = action({
     if (!identity) throw new Error("Not authenticated");
 
     const repoUrl = normalizeRepoUrl(args.repoUrl);
-    const documents: Doc<"documents">[] = await ctx.runQuery(api.documents.listDocuments, {});
-    const limits = readLimitsFromEnv(process.env);
-    const recent: Doc<"documents">[] = documents.filter((doc) => Date.now() - doc.createdAt < HOUR_MS);
-    const rate = evaluateHourlyLimit(
-      recent.map((doc) => doc.createdAt),
-      Date.now(),
-      limits.ingestPerHour,
-      "documentation indexing per hour",
-    );
-    if (!rate.allowed) throw new Error(rate.reason);
-
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error("Missing GEMINI_API_KEY in Convex environment variables.");
+    // createDocument checks the hourly limit and reserves the slot atomically
+    // inside one mutation, before GitHub or Gemini requests start.
     const documentId: Id<"documents"> = await ctx.runMutation(api.documents.createDocument, {
       repoUrl,
     });
 
     try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) throw new Error("Missing GEMINI_API_KEY in Convex environment variables.");
       const embeddingModel =
         process.env.GEMINI_EMBEDDING_MODEL?.trim() || DEFAULT_EMBEDDING_MODEL;
 
@@ -466,15 +492,10 @@ export const ask = action({
     }
     const question = parsedQuestion.data;
 
-    const limits = readLimitsFromEnv(process.env);
-    const timestamps = await ctx.runQuery(api.documents.recentQueryTimestamps, {});
-    const rate = evaluateHourlyLimit(
-      timestamps,
-      Date.now(),
-      limits.assistantQueriesPerHour,
-      "assistant questions per hour",
-    );
-    if (!rate.allowed) throw new Error(rate.reason);
+    // Reserve the hourly slot in a single mutation before external work starts.
+    const queryId = await ctx.runMutation(api.documents.reserveAssistantQuery, {
+      documentId: args.documentId,
+    });
 
     const documents: Doc<"documents">[] = await ctx.runQuery(api.documents.listDocuments, {});
     let target: Doc<"documents"> | undefined = documents.find((doc) => doc.status === "ready");
@@ -484,8 +505,8 @@ export const ask = action({
     }
 
     const finish = async (result: AskActionResult): Promise<AskActionResult> => {
-      await ctx.runMutation(api.documents.recordAssistantQuery, {
-        documentId: args.documentId,
+      await ctx.runMutation(api.documents.markAssistantQueryAnswered, {
+        queryId,
         answered: result.answered,
       });
       return result;
@@ -509,14 +530,16 @@ export const ask = action({
       });
 
       const documentFilter: Id<"documents"> = args.documentId ?? target._id;
-      // The vector index filter only supports equality on one filter field at
-      // a time here, so enforce user isolation in the index filter and scope
-      // to the selected document after loading the authorized chunks.
+      // Scope the vector search to the selected document before the top-k
+      // limit is applied. Ownership was already verified above (target comes
+      // from the signed-in user's documents), and getChunks re-checks userId.
+      // Convex vector filters support one equality field (or OR), so filtering
+      // by documentId is the correct scope for this query.
       const searchResults: Array<{ _id: Id<"documentChunks">; _score: number }> =
         await ctx.vectorSearch("documentChunks", "by_embedding", {
           vector: queryEmbedding,
           limit: 20,
-          filter: (q) => q.eq("userId", identity.subject),
+          filter: (q) => q.eq("documentId", documentFilter),
         });
 
       const prefiltered = searchResults.filter(
@@ -628,10 +651,14 @@ export const ask = action({
       });
     } catch (error) {
       const message = sanitizeErrorMessage(error);
-      await ctx.runMutation(api.documents.recordAssistantQuery, {
-        documentId: args.documentId,
-        answered: false,
-      });
+      try {
+        await ctx.runMutation(api.documents.markAssistantQueryAnswered, {
+          queryId,
+          answered: false,
+        });
+      } catch {
+        // Best-effort status update; do not mask the original error.
+      }
       throw new Error(message);
     }
   },

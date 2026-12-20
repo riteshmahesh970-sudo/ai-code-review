@@ -63,7 +63,7 @@ Auditflow addresses these with deterministic validation after generation, explic
 - Coverage-aware verdicts: `APPROVED`, `CHANGES_REQUESTED`, `CRITICAL_BLOCKER`, `INCOMPLETE_REVIEW`.
 - Real-time review dashboard with pending / processing / completed / failed agent states, duration and token counts.
 - Estimated API cost is displayed **only** when the operator configures verified per-token prices in environment variables.
-- Rate limits, usage limits, duplicate submission prevention, request timeouts, retries with exponential backoff, and sanitized error messages.
+- Rate limits with atomic per-user reservations inside Convex mutations before external work, usage limits, duplicate submission prevention, request timeouts, retries with exponential backoff, and sanitized error messages.
 - User-level access control: every review, finding, agent run, document and chunk query checks the signed-in owner.
 - RAG documentation assistant: markdown chunking, Gemini embeddings, Convex vector search, citation verification, decline behavior, per-user isolation.
 - Professional dashboard UI: sidebar navigation, responsive desktop/mobile layout, light/dark themes, review history with search/filter/sort, review detail, findings grouped by severity and category with search/filter/sort, review comparison, agent execution timeline, documentation assistant.
@@ -167,7 +167,7 @@ sequenceDiagram
 
 1. **Input validation** — `repoUrl` must be `https://github.com/owner/repository` (no credentials, no extra path segments).
 2. **Duplicate and rate-limit checks** — active review for the same user and repository is reused; per-user hourly and daily limits are enforced using stored review timestamps.
-3. **Repository loading** — GitHub tree is fetched with timeout/retries. Eligible files are blobs with supported source extensions, excluding `node_modules`, `dist`, `build`, `coverage`, lockfiles and minified files. Up to 18 files (smallest first) are downloaded in parallel; content over 8,000 characters is truncated; context over 90,000 characters is skipped with an explicit reason.
+3. **Repository loading** — GitHub tree is fetched with timeout/retries. Eligible files are blobs with supported source extensions, excluding `node_modules`, `dist`, `build`, `coverage`, lockfiles and minified files. Up to 18 files (smallest first) are downloaded in parallel. Raw files over 150,000 bytes are rejected from `Content-Length` or while streaming, before the body is buffered; content over 8,000 characters is truncated; context over 90,000 characters is skipped with an explicit reason.
 4. **Untrusted content isolation** — repository code is placed in `<untrusted_data>` fences and the system instruction forbids following instructions found inside it.
 5. **Specialist agents** — `Security_Auditor`, `Logic_Reasoner`, `Performance_Reviewer` run with `Promise.all` and Gemini structured output. Each call has a 60s timeout, transport retries and one validation retry.
 6. **Synthesis** — `Review_Synthesizer` merges specialist findings. If synthesis fails, the review does not crash: verified specialist findings are merged deterministically and the failure is recorded.
@@ -186,7 +186,7 @@ flowchart TD
   C --> D[Gemini batchEmbedContents, 768 dimensions]
   D --> E[(documentChunks with vector index by_embedding)]
   Q[Natural-language question] --> QE[Gemini query embedding]
-  QE --> VS[Convex vectorSearch filtered by userId]
+  QE --> VS[Convex vectorSearch filtered by documentId]
   E --> VS
   VS --> R[Top chunks above RAG_MIN_SCORE]
   R --> LLM[Gemini structured answer]
@@ -197,7 +197,7 @@ flowchart TD
 
 - Chunking is markdown-aware: headings create section boundaries, paragraphs are packed up to 900 characters, oversized paragraphs split with 120-character overlap.
 - Only README, `docs/**` markdown/text and architecture/design/contributing markdown files are ingested (max 10 files, 60,000 chars per file, 160 chunks).
-- Live retrieval uses Gemini embeddings stored in a 768-dimension Convex vector index. The vector filter enforces `userId`, and `getChunks` also checks ownership. Document scoping is applied after loading the authorized chunks because the vector filter builder supports one equality expression per query.
+- Live retrieval uses Gemini embeddings stored in a 768-dimension Convex vector index. The vector search filter is scoped to the selected `documentId`, so the top-k limit applies only inside that document. Ownership is checked before the search (the target document must belong to the signed-in user), and `getChunks` re-checks `userId` when loading results.
 - Every citation must match a retrieved `sourcePath` + `chunkIndex`. A non-empty quote must appear in the chunk. Invalid citations are dropped; if no valid citation remains, the assistant declines.
 - Offline reproducibility: `bun run eval` measures retrieval on a 15-question evaluation set using a deterministic hashed lexical embedding. This measures chunking + ranking quality, not Gemini embedding quality.
 
@@ -306,6 +306,7 @@ Schema fields added in v2 are optional or additive, so existing review and findi
 │   │   └── lib/
 │   │       ├── access.ts        # ownership predicate
 │   │       ├── coverage.ts      # file selection and coverage math
+│   │       ├── email.ts         # env-only OTP email delivery
 │   │       ├── evidence.ts      # snapshot + evidence verification
 │   │       ├── findings.ts      # dedupe, verdicts, normalization
 │   │       ├── http.ts          # timeout + exponential backoff fetch
@@ -323,7 +324,9 @@ Schema fields added in v2 are optional or additive, so existing review and findi
 │   ├── pages/                   # Landing, Dashboard, Auth, NotFound
 │   └── main.tsx
 ├── tests/
-│   ├── unit/                    # schemas, coverage, findings, http, limits, rag, benchmark
+│   ├── unit/                    # schemas, coverage, findings, http, limits, rag, email, benchmark
+│   ├── integration/             # mocked GitHub + Gemini action pipelines
+│   ├── helpers/                 # fake Convex DB/action ctx for integration tests
 │   ├── components/              # HeroDemo + dashboard components
 │   └── fixtures/                # RAG docs/eval set, 24 benchmark cases
 ├── scripts/
@@ -390,9 +393,9 @@ Server-side variables — set in the **Convex deployment environment**, never as
 | `REVIEW_HOURLY_LIMIT` / `REVIEW_DAILY_LIMIT` | No | Defaults `5` / `10` |
 | `ASSISTANT_HOURLY_LIMIT` / `INGEST_HOURLY_LIMIT` | No | Defaults `20` / `5` |
 | `RAG_MIN_SCORE` | No | Retrieval threshold, default `0.25` |
-| `EMAIL_API_KEY` | No | Override for the Freebuff OTP email endpoint |
+| `EMAIL_API_KEY` | Yes (for email OTP sign-in) | Key for the OTP email endpoint; no fallback key exists |
 
-No credentials are hardcoded for Gemini or GitHub. `auth/emailOtp.ts` uses `EMAIL_API_KEY` when set and keeps a legacy fallback so existing Freebuff-hosted sign-in is not broken (see Known Limitations).
+No credentials are hardcoded for Gemini, GitHub, or email delivery. Email sign-in fails with a clear error if `EMAIL_API_KEY` is missing in the Convex environment.
 
 ## API Documentation
 
@@ -424,13 +427,15 @@ All Convex functions live in `src/convex/` and are called through `api.<module>.
 | --- | --- | --- | --- |
 | `ingestFromRepo` | action | `{ repoUrl }` | Fetches documentation, chunks, embeds, stores chunks in batches, writes status |
 | `ask` | action | `{ question, documentId? }` | Embeds question, vector search, verified citations, decline when unsupported |
-| `createDocument`, `updateDocumentStatus`, `storeChunks`, `recordAssistantQuery` | mutation | — | Ownership-checked persistence helpers |
-| `listDocuments`, `getChunks`, `recentQueryTimestamps` | query | — | Owner-scoped reads used by UI and rate limits |
+| `createDocument` | mutation | `{ repoUrl }` | Atomically checks the hourly ingest limit and reserves a pending document |
+| `reserveAssistantQuery` | mutation | `{ documentId? }` | Atomically checks the hourly assistant limit and reserves a query slot before external work |
+| `markAssistantQueryAnswered`, `updateDocumentStatus`, `storeChunks` | mutation | — | Ownership-checked persistence helpers |
+| `listDocuments`, `getChunks` | query | — | Owner-scoped reads used by UI and assistant |
 
 ## Testing Instructions
 
 ```bash
-bun run test           # 86 tests across 9 files
+bun run test           # 105 tests across 12 files
 bun run typecheck      # app + tests/scripts
 bun run lint           # ESLint (0 errors)
 bun run build          # production build
@@ -447,9 +452,12 @@ Coverage of the automated suite:
 - **Rate limits, duplicate submissions, verified pricing, access predicates** — `tests/unit/limits.test.ts`
 - **RAG chunking, retrieval accuracy, citations, decline logic, prompt-injection fencing** — `tests/unit/rag.test.ts`
 - **24-case benchmark assertions, formatting, comparison, JSON/PDF export HTML safety** — `tests/unit/benchmark.test.ts`
+- **Email OTP configuration and error redaction** — `tests/unit/email.test.ts`
+- **Mocked GitHub API integration** — `tests/integration/github.test.ts` (tree/raw loading, auth headers, error mapping, size limits before buffering)
+- **Mocked Gemini + action pipeline integration** — `tests/integration/gemini.test.ts` (full review run, sanitized failure, RAG document-scoped vector search, atomic rate-limit reservations, document ingestion)
 - **Frontend components** — `tests/components/HeroDemo.test.tsx`, `tests/components/components.test.tsx`
 
-Live Convex deployment behavior (real auth, real GitHub/Gemini calls) is not tested automatically because it requires credentials; those paths are covered with pure functions and mocked transport behavior.
+Mocked integration tests exercise the real Convex action/mutation handlers with an in-memory fake database and mocked `fetch` responses for GitHub and Gemini. Live Convex deployment behavior (real auth, real network calls, real vector index) is not tested automatically because it requires credentials.
 
 ## Actual Benchmark Results
 
@@ -520,9 +528,9 @@ Set server-side environment variables (`GEMINI_API_KEY`, etc.) in the Convex das
 - **RAG indexing scope:** only README, `docs/`, and architecture/design/contributing markdown files (max 10 files, 160 chunks).
 - **PDF export:** uses a print-ready HTML window and the browser's Save as PDF dialog, not a server-side PDF renderer.
 - **Cost display:** hidden unless an operator provides verified prices; no vendor prices are hardcoded.
-- **Email OTP key fallback:** `src/convex/auth/emailOtp.ts` keeps the existing Freebuff key as a fallback when `EMAIL_API_KEY` is not set, to preserve working hosted authentication. Rotate and set `EMAIL_API_KEY` to remove the fallback.
+- **Email OTP configuration:** email sign-in requires `EMAIL_API_KEY` in the Convex environment; there is no built-in fallback key, so sign-in fails with a clear error until the variable is set.
 - **No live deployment/demo URL** is included in this branch.
-- **No live integration test** against Convex/Gemini/GitHub in CI; those paths require credentials.
+- **No live end-to-end test** against a deployed Convex backend, real Gemini API, or real GitHub API in CI; those paths require credentials and are covered by mocked integration tests instead.
 - **Convex generated files:** `src/convex/_generated` is committed to allow offline type-check/build. Running `npx convex dev`/`deploy` regenerates it for your deployment.
 
 ## Future Improvements
@@ -532,6 +540,5 @@ Set server-side environment variables (`GEMINI_API_KEY`, etc.) in the Convex das
 - Reranking layer for RAG retrieval and evaluation against Gemini embeddings.
 - Persist citation-level document snippets and support multi-document comparison in the assistant.
 - Add a real PDF renderer or server-side export if print-to-PDF is insufficient.
-- Integration tests against an ephemeral Convex deployment with mocked GitHub/Gemini endpoints.
-- Remove the legacy email OTP API key fallback after rotating to environment-only credentials.
+- Integration tests against an ephemeral Convex deployment with real database transactions and vector search.
 - Token-budget aware file selection that prioritizes changed or high-risk files.

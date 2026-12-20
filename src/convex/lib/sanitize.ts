@@ -8,8 +8,20 @@ export function sanitizeErrorMessage(error: unknown): string {
   let message = raw;
   // API keys and bearer tokens
   message = message.replace(/(AIza[0-9A-Za-z_-]{20,})/g, "[redacted-key]");
+  message = message.replace(/\b(fb_email_[A-Za-z0-9_-]{8,})\b/g, "[redacted-key]");
+  message = message.replace(/\b((?:sk|pk)_(?:live|test)_[A-Za-z0-9]{8,})\b/g, "[redacted-key]");
+  message = message.replace(/\b(AKIA[0-9A-Z]{16})\b/g, "[redacted-key]");
   message = message.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[redacted]");
   message = message.replace(/(x-goog-api-key["':=\s]+)[^\s"',}]+/gi, "$1[redacted]");
+  message = message.replace(/(x-api-key["':=\s]+)[^\s"',}]+/gi, "$1[redacted]");
+  message = message.replace(
+    /(authorization["':=\s]+(?:bearer\s+)?)[^\s"',}]+/gi,
+    "$1[redacted]",
+  );
+  message = message.replace(
+    /([?&](?:key|api_key|apikey|token|access_token|password)=)[^&\s"']+/gi,
+    "$1[redacted]",
+  );
   message = message.replace(/(gh[pousr]_[A-Za-z0-9]{20,})/g, "[redacted-token]");
   // Pretty-printed JSON bodies or long payloads
   message = message.replace(/\{[\s\S]*\}$/, "[details hidden]");

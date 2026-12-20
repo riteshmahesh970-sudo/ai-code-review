@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { HttpError, computeBackoffDelay, fetchWithRetry } from "../../src/convex/lib/http";
+import {
+  FileSizeLimitError,
+  HttpError,
+  computeBackoffDelay,
+  fetchWithRetry,
+  readResponseTextWithLimit,
+} from "../../src/convex/lib/http";
 import { sanitizeErrorMessage, simpleHash } from "../../src/convex/lib/sanitize";
 
 function response(status: number, body = "{}") {
@@ -123,7 +129,59 @@ describe("fetchWithRetry", () => {
   });
 });
 
+describe("bounded response reads", () => {
+  it("reads text bodies under the byte limit", async () => {
+    const response = new Response("hello world", { status: 200 });
+    expect(await readResponseTextWithLimit(response, 100)).toBe("hello world");
+  });
+
+  it("rejects an oversized Content-Length before reading the stream", async () => {
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(new Uint8Array(16));
+      },
+    });
+    const response = new Response(stream, {
+      status: 200,
+      headers: { "content-length": "1000" },
+    });
+    await expect(readResponseTextWithLimit(response, 100)).rejects.toBeInstanceOf(
+      FileSizeLimitError,
+    );
+    expect(pulls).toBeLessThan(5);
+  });
+
+  it("cancels a stream as soon as the byte limit is exceeded", async () => {
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(new Uint8Array(64));
+        if (pulls >= 50) controller.close();
+      },
+    });
+    const response = new Response(stream, { status: 200 });
+    await expect(readResponseTextWithLimit(response, 100)).rejects.toThrow(/size limit/);
+    expect(pulls).toBeLessThan(10);
+  });
+});
+
 describe("error sanitization", () => {
+  it("redacts API key headers, query keys and known token formats", () => {
+    const raw =
+      "x-api-key: fb_email_Secret12345 Authorization: Bearer topsecretvalue https://example.test/?key=AIzaSyAnother1234567890abcdef&token=abc123 AKIAABCDEFGHIJKLMNOP sk_live_1234567890abcdef";
+    const clean = sanitizeErrorMessage(raw);
+    expect(clean).not.toContain("fb_email_Secret12345");
+    expect(clean).not.toContain("topsecretvalue");
+    expect(clean).not.toContain("AIzaSyAnother");
+    expect(clean).not.toContain("abc123");
+    expect(clean).not.toContain("AKIAABCDEFGHIJKLMNOP");
+    expect(clean).not.toContain("sk_live_1234567890abcdef");
+    expect(clean).toContain("[redacted");
+  });
+
   it("redacts API keys, bearer tokens and GitHub tokens", () => {
     const raw =
       "Gemini failed with key AIzaSyA1234567890abcdefghijk and Bearer abc.def-12345 and ghp_1234567890abcdefghijklmnop";

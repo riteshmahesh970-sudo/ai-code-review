@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T21:17:33.790Z",
+  "generatedAt": "2026-12-20T07:27:34.645Z",
   "method": "Synthetic raw agent findings passed through verifyAndNormalizeFindings (Zod validation, snapshot evidence verification, deduplication). Does not score the language model.",
   "summary": {
     "caseCount": 24,

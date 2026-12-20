@@ -1,6 +1,7 @@
 import {
   MAX_CONTEXT_CHARS,
   MAX_FILES,
+  MAX_FILE_BYTES,
   MAX_FILE_CHARS,
   computeCoverage,
   planFileSelection,
@@ -10,7 +11,13 @@ import {
   type SelectionPlan,
 } from "./coverage";
 import { buildSnapshot } from "./evidence";
-import { fetchWithRetry, HttpError, readJsonSafely } from "./http";
+import {
+  fetchWithRetry,
+  FileSizeLimitError,
+  HttpError,
+  readJsonSafely,
+  readResponseTextWithLimit,
+} from "./http";
 import { parseGitHubRepoUrl } from "./schemas";
 
 export function githubHeaders(token: string | undefined, accept = "application/vnd.github+json") {
@@ -76,7 +83,7 @@ export async function fetchRepositoryTree(repoUrl: string): Promise<RepositoryTr
 export async function fetchRawFile(
   repo: Pick<RepositoryTree, "owner" | "repo" | "branch">,
   path: string,
-  options: { timeoutMs?: number; retries?: number } = {},
+  options: { timeoutMs?: number; retries?: number; maxBytes?: number } = {},
 ): Promise<string> {
   const token = process.env.GITHUB_TOKEN;
   const rawUrl = `https://raw.githubusercontent.com/${repo.owner}/${repo.repo}/${encodeURIComponent(
@@ -92,7 +99,8 @@ export async function fetchRawFile(
       maxDelayMs: 2_000,
     },
   );
-  return response.text();
+  // Enforce the byte limit while reading, before the body is buffered.
+  return readResponseTextWithLimit(response, options.maxBytes ?? MAX_FILE_BYTES);
 }
 
 export type RepositoryLoadResult = {
@@ -134,9 +142,11 @@ export async function loadRepositorySnapshot(repoUrl: string): Promise<Repositor
         return { path: file.path, ok: true as const, text };
       } catch (error) {
         const reason =
-          error instanceof HttpError
-            ? `Download failed with status ${error.status || "network error"}.`
-            : "Download failed.";
+          error instanceof FileSizeLimitError
+            ? `File exceeds the ${MAX_FILE_BYTES.toLocaleString()}-byte size limit.`
+            : error instanceof HttpError
+              ? `Download failed with status ${error.status || "network error"}.`
+              : "Download failed.";
         return { path: file.path, ok: false as const, reason };
       }
     }),
