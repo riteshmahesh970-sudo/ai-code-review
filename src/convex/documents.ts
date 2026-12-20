@@ -31,6 +31,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const MAX_DOC_FILES = 10;
 const MAX_DOC_CHARS = 60_000;
 const MAX_CHUNKS = 160;
+const EMBEDDING_BATCH_SIZE = 100;
 const CHUNK_STORE_BATCH = 20;
 
 type AskActionResult = {
@@ -88,12 +89,21 @@ async function requireOwnedDocument(ctx: QueryCtx | MutationCtx, documentId: Id<
   return document;
 }
 
-/** Embeds text with Gemini. Used for both indexing and query embedding. */
-async function embedTexts(
-  texts: string[],
-  options: { apiKey: string; model: string },
-): Promise<number[][]> {
-  if (texts.length === 0) return [];
+type EmbeddingOptions = { apiKey: string; model: string };
+
+// Gemini accepts at most 100 inputs per batch. Preserve chunk order and
+// validate every batch before the caller starts writing vectors to Convex.
+async function embedTexts(texts: string[], options: EmbeddingOptions): Promise<number[][]> {
+  const vectors: number[][] = [];
+  for (let start = 0; start < texts.length; start += EMBEDDING_BATCH_SIZE) {
+    const batch = texts.slice(start, start + EMBEDDING_BATCH_SIZE);
+    const embeddings = await embedBatch(batch, options);
+    vectors.push(...embeddings);
+  }
+  return vectors;
+}
+
+async function embedBatch(texts: string[], options: EmbeddingOptions): Promise<number[][]> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     options.model,
   )}:batchEmbedContents`;

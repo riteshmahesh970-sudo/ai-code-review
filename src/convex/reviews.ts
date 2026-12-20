@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import {
   evaluateReviewRateLimits,
@@ -11,15 +11,6 @@ import { normalizeRepoUrl } from "./lib/schemas";
 import { sanitizeErrorMessage } from "./lib/sanitize";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const reviewStatus = v.union(
-  v.literal("pending"),
-  v.literal("analyzing"),
-  v.literal("reasoning"),
-  v.literal("auditing"),
-  v.literal("completed"),
-  v.literal("failed"),
-);
 
 const verdict = v.union(
   v.literal("APPROVED"),
@@ -109,14 +100,28 @@ export const create = mutation({
   },
 });
 
-export const updateStatus = mutation({
-  args: { reviewId: v.id("reviews"), status: reviewStatus },
+// Check ownership and claim the work in the same transaction. A concurrent
+// caller that sees an existing claim must skip all external requests.
+export const claimPending = internalMutation({
+  args: { reviewId: v.id("reviews") },
   handler: async (ctx, args) => {
     const review = await requireOwnedReview(ctx, args.reviewId);
-    const patch: Record<string, unknown> = { status: args.status };
-    if (args.status === "analyzing" && !review.startedAt) patch.startedAt = Date.now();
-    if (args.status === "failed" || args.status === "completed") patch.completedAt = Date.now();
-    await ctx.db.patch(args.reviewId, patch);
+    if (review.status !== "pending") return null;
+    const startedAt = Date.now();
+    await ctx.db.patch(args.reviewId, { status: "analyzing", startedAt });
+    return { repoUrl: review.repoUrl, startedAt };
+  },
+});
+
+// No client can reset an existing claim to pending.
+export const updateStatus = internalMutation({
+  args: {
+    reviewId: v.id("reviews"),
+    status: v.union(v.literal("reasoning"), v.literal("auditing")),
+  },
+  handler: async (ctx, args) => {
+    await requireOwnedReview(ctx, args.reviewId);
+    await ctx.db.patch(args.reviewId, { status: args.status });
   },
 });
 

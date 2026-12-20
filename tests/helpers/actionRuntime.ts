@@ -10,6 +10,7 @@ function handlerOf(fn: unknown): Handler {
 export const actionHandlers: Record<string, Handler> = {
   "reviews:create": handlerOf(reviews.create),
   "reviews:get": handlerOf(reviews.get),
+  "reviews:claimPending": handlerOf(reviews.claimPending),
   "reviews:updateStatus": handlerOf(reviews.updateStatus),
   "reviews:complete": handlerOf(reviews.complete),
   "reviews:fail": handlerOf(reviews.fail),

@@ -14,7 +14,6 @@ export const apiTokens = {
   reviews: {
     create: "reviews:create",
     get: "reviews:get",
-    updateStatus: "reviews:updateStatus",
     complete: "reviews:complete",
     fail: "reviews:fail",
     addFinding: "reviews:addFinding",
@@ -36,6 +35,13 @@ export const apiTokens = {
   },
   aiReview: {
     run: "aiReview:run",
+  },
+} as const;
+
+export const internalTokens = {
+  reviews: {
+    claimPending: "reviews:claimPending",
+    updateStatus: "reviews:updateStatus",
   },
 } as const;
 

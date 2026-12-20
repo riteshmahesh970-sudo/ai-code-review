@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { normalizeFilePath } from "./lib/evidence";
 import {
@@ -218,7 +218,7 @@ export const run = action({
     reviewId: v.optional(v.id("reviews")),
     repoUrl: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Id<"reviews">> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
 
@@ -230,12 +230,10 @@ export const run = action({
       reviewId = await ctx.runMutation(api.reviews.create, { repoUrl: args.repoUrl });
     }
 
-    const review = await ctx.runQuery(api.reviews.get, { reviewId });
-    if (!review) throw new Error("Review not found");
-    // Idempotent guard: a review is processed at most once.
-    if (review.status !== "pending") return reviewId;
+    const claim = await ctx.runMutation(internal.reviews.claimPending, { reviewId });
+    if (!claim) return reviewId;
 
-    const started = Date.now();
+    const started = claim.startedAt;
     const terminalAgents = new Set<string>();
     const agentIds = [...SPECIALISTS, SYNTHESIZER];
 
@@ -268,7 +266,6 @@ export const run = action({
       if (!apiKey) throw new Error("Missing GEMINI_API_KEY in Convex environment variables.");
       const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
 
-      await ctx.runMutation(api.reviews.updateStatus, { reviewId, status: "analyzing" });
       await ctx.runMutation(api.reviews.createAgentRuns, {
         reviewId,
         agents: agentIds.map((item, index) => ({
@@ -278,7 +275,7 @@ export const run = action({
         })),
       });
 
-      const repository = await loadRepositorySnapshot(review.repoUrl);
+      const repository = await loadRepositorySnapshot(claim.repoUrl);
       const coverage = repository.coverage;
 
       // Empty or unsupported repositories complete as an explicit incomplete review.
@@ -317,7 +314,7 @@ export const run = action({
         return reviewId;
       }
 
-      await ctx.runMutation(api.reviews.updateStatus, { reviewId, status: "reasoning" });
+      await ctx.runMutation(internal.reviews.updateStatus, { reviewId, status: "reasoning" });
 
       const specialistResults = await Promise.all(
         SPECIALISTS.map(async (specialist): Promise<SpecialistExecution> => {
@@ -378,7 +375,7 @@ export const run = action({
         );
       }
 
-      await ctx.runMutation(api.reviews.updateStatus, { reviewId, status: "auditing" });
+      await ctx.runMutation(internal.reviews.updateStatus, { reviewId, status: "auditing" });
       const synthStarted = Date.now();
       await markAgent(SYNTHESIZER.agent, { status: "processing", startedAt: synthStarted });
 

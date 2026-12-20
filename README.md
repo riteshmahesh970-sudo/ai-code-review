@@ -146,7 +146,11 @@ sequenceDiagram
   M->>DB: validate URL, duplicate check, rate limit, insert pending review
   M-->>U: reviewId (available immediately)
   U->>A: run({ reviewId })
-  A->>DB: status=analyzing, create 4 agentRuns (pending)
+  A->>DB: Claim pending review in one mutation
+  break Review already claimed
+    A-->>U: Return existing reviewId and stop
+  end
+  A->>DB: Create 4 pending agent runs
   A->>G: repo metadata + tree + up to 18 raw files
   A->>DB: compute coverage, snapshot
   A->>DB: status=reasoning
@@ -166,9 +170,9 @@ sequenceDiagram
 ## Multi-Agent Review Workflow
 
 1. **Input validation** — `repoUrl` must be `https://github.com/owner/repository` (no credentials, no extra path segments).
-2. **Duplicate and rate-limit checks** — active review for the same user and repository is reused; per-user hourly and daily limits are enforced using stored review timestamps.
+2. **Duplicate and rate-limit checks** — Auditflow reuses the active review for the same user and repository. A single Convex mutation verifies ownership and changes a pending review to analyzing. Only the caller that claims it starts external requests. Review timestamps determine the hourly and daily limits.
 3. **Repository loading** — GitHub tree is fetched with timeout/retries. Eligible files are blobs with supported source extensions, excluding `node_modules`, `dist`, `build`, `coverage`, lockfiles and minified files. Up to 18 files (smallest first) are downloaded in parallel. Raw files over 150,000 bytes are rejected from `Content-Length` or while streaming, before the body is buffered; content over 8,000 characters is truncated; context over 90,000 characters is skipped with an explicit reason.
-4. **Untrusted content isolation** — repository code is placed in `<untrusted_data>` fences and the system instruction forbids following instructions found inside it.
+4. **Untrusted content** — prompt builders remove embedded boundary tags and enclose snapshots, specialist findings and retrieved documentation in separate `<untrusted_data>` blocks. The system prompt tells the model to treat those blocks as evidence. This reduces prompt injection risk but cannot guarantee model behavior. Verification still uses the original source text.
 5. **Specialist agents** — `Security_Auditor`, `Logic_Reasoner`, `Performance_Reviewer` run with `Promise.all` and Gemini structured output. Each call has a 60s timeout, transport retries and one validation retry.
 6. **Synthesis** — `Review_Synthesizer` merges specialist findings. If synthesis fails, the review does not crash: verified specialist findings are merged deterministically and the failure is recorded.
 7. **Deterministic post-processing** — Zod validation, snapshot file/line verification, evidence snippet extraction, duplicate/near-duplicate merging, severity ordering, cap of 50 findings.
@@ -197,6 +201,7 @@ flowchart TD
 
 - Chunking is markdown-aware: headings create section boundaries, paragraphs are packed up to 900 characters, oversized paragraphs split with 120-character overlap.
 - Only README, `docs/**` markdown/text and architecture/design/contributing markdown files are ingested (max 10 files, 60,000 chars per file, 160 chunks).
+- Auditflow sends up to 100 chunks per Gemini embedding request. It validates all batches in input order before storing any vectors.
 - Live retrieval uses Gemini embeddings stored in a 768-dimension Convex vector index. The vector search filter is scoped to the selected `documentId`, so the top-k limit applies only inside that document. Ownership is checked before the search (the target document must belong to the signed-in user), and `getChunks` re-checks `userId` when loading results.
 - Every citation must match a retrieved `sourcePath` + `chunkIndex`. A non-empty quote must appear in the chunk. Invalid citations are dropped; if no valid citation remains, the assistant declines.
 - Offline reproducibility: `bun run eval` measures retrieval on a 15-question evaluation set using a deterministic hashed lexical embedding. This measures chunking + ranking quality, not Gemini embedding quality.
@@ -399,7 +404,7 @@ No credentials are hardcoded for Gemini, GitHub, or email delivery. Email sign-i
 
 ## API Documentation
 
-All Convex functions live in `src/convex/` and are called through `api.<module>.<function>`. Every function requires authentication and checks resource ownership.
+Convex functions live in `src/convex/`. Clients use `api.<module>.<function>` for public functions. Only backend code can call `internal.<module>.<function>`.
 
 ### `aiReview` (action)
 
@@ -412,7 +417,8 @@ All Convex functions live in `src/convex/` and are called through `api.<module>.
 | Function | Type | Args | Notes |
 | --- | --- | --- | --- |
 | `create` | mutation | `{ repoUrl }` | Validates URL, returns active duplicate if present, applies rate limits, inserts `pending` review, returns ID |
-| `updateStatus` | mutation | `{ reviewId, status }` | Records `startedAt`/`completedAt` |
+| `claimPending` | internal mutation | `{ reviewId }` | Claims an owned pending review and returns its URL and start time, or returns `null` if already claimed |
+| `updateStatus` | internal mutation | `{ reviewId, status }` | Updates processing progress to `reasoning` or `auditing` |
 | `complete` | mutation | `{ reviewId, executionMetadata, reviewSummary, deterministicMetrics, coverage? }` | Stores final verdict, coverage, metadata |
 | `fail` | mutation | `{ reviewId, errorMessage }` | Stores a sanitized error message |
 | `addFinding` / `addFindings` | mutation | finding(s) with optional `evidence`, `sourceAgents`, `confidence` | Ownership-checked |
@@ -435,7 +441,7 @@ All Convex functions live in `src/convex/` and are called through `api.<module>.
 ## Testing Instructions
 
 ```bash
-bun run test           # 105 tests across 12 files
+bun run test           # unit, component and integration tests
 bun run typecheck      # app + tests/scripts
 bun run lint           # ESLint (0 errors)
 bun run build          # production build
@@ -454,7 +460,7 @@ Coverage of the automated suite:
 - **24-case benchmark assertions, formatting, comparison, JSON/PDF export HTML safety** — `tests/unit/benchmark.test.ts`
 - **Email OTP configuration and error redaction** — `tests/unit/email.test.ts`
 - **Mocked GitHub API integration** — `tests/integration/github.test.ts` (tree/raw loading, auth headers, error mapping, size limits before buffering)
-- **Mocked Gemini + action pipeline integration** — `tests/integration/gemini.test.ts` (full review run, sanitized failure, RAG document-scoped vector search, atomic rate-limit reservations, document ingestion)
+- **Mocked Gemini + action pipeline integration** — `tests/integration/gemini.test.ts` (concurrent review starts, ownership, sanitized prompts and failures, scoped vector search, rate limits, embedding order and failed batches)
 - **Frontend components** — `tests/components/HeroDemo.test.tsx`, `tests/components/components.test.tsx`
 
 Mocked integration tests exercise the real Convex action/mutation handlers with an in-memory fake database and mocked `fetch` responses for GitHub and Gemini. Live Convex deployment behavior (real auth, real network calls, real vector index) is not tested automatically because it requires credentials.
