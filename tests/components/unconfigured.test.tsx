@@ -1,10 +1,19 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import AuthPage from "../../src/pages/Auth";
 import Landing from "../../src/pages/Landing";
 import NotFound from "../../src/pages/NotFound";
 import { MISSING_CONVEX_URL_MESSAGE, readConvexUrl } from "../../src/lib/config";
+
+// useAuth selects its implementation on import, before a beforeEach hook runs.
+vi.hoisted(() => {
+  vi.stubEnv("VITE_CONVEX_URL", undefined);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("missing backend configuration handling", () => {
   it("reads the Convex URL only when it is set and non-blank", () => {
